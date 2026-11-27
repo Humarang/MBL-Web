@@ -282,12 +282,116 @@
     form.hidden = false; if (guided && $('registrationSteps')) $('registrationSteps').hidden = false;
     receipt = null; announce(''); goToStep(1);
   });
-  $('downloadReceipt')?.addEventListener('click', () => {
+  // Create a branded PNG from the server-acknowledged receipt data.
+  // This is a receipt of submission, not a confirmation of a tournament place.
+  const receiptFont = 'Arial, Helvetica, sans-serif';
+  function drawWrapped(ctx, content, x, y, width, lineHeight, maxLines = 3) {
+    const words = String(content || '—').split(/\s+/);
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+      const proposed = line ? `${line} ${word}` : word;
+      if (ctx.measureText(proposed).width <= width) { line = proposed; continue; }
+      if (line) { lines.push(line); line = word; }
+      else { // Account for unusually long unbroken text (such as a reference).
+        let part = '';
+        for (const char of word) {
+          if (ctx.measureText(part + char).width > width && part) { lines.push(part); part = ''; }
+          part += char;
+        }
+        line = part;
+      }
+    }
+    if (line) lines.push(line);
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+      while (ctx.measureText(lines[maxLines - 1] + '…').width > width) lines[maxLines - 1] = lines[maxLines - 1].slice(0, -1);
+      lines[maxLines - 1] += '…';
+    }
+    lines.forEach((part, index) => ctx.fillText(part, x, y + index * lineHeight));
+    return lines.length;
+  }
+  function loadReceiptLogo() {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = 'assets/mbl-logo.png';
+    });
+  }
+  async function downloadReceiptImage(details) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080; canvas.height = 1420;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Your browser cannot generate an image receipt. Try an updated browser.');
+    const W = canvas.width, H = canvas.height;
+    const gradient = ctx.createLinearGradient(0, 0, W, H);
+    gradient.addColorStop(0, '#081a3b'); gradient.addColorStop(0.5, '#061124'); gradient.addColorStop(1, '#081d3a');
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#19b9ed'; ctx.fillRect(0, 0, 22, H);
+    ctx.fillStyle = '#eb344d'; ctx.fillRect(W - 22, 0, 22, H);
+    ctx.strokeStyle = 'rgba(88,190,255,.25)'; ctx.lineWidth = 2;
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath(); ctx.moveTo(-160 + i * 170, 0); ctx.lineTo(260 + i * 170, H); ctx.stroke();
+    }
+    ctx.fillStyle = '#11284b'; ctx.fillRect(65, 70, W - 130, H - 140);
+    ctx.strokeStyle = '#3876b2'; ctx.lineWidth = 3; ctx.strokeRect(65, 70, W - 130, H - 140);
+    const logo = await loadReceiptLogo();
+    if (logo) {
+      const ratio = Math.min(200 / logo.width, 156 / logo.height);
+      const w = logo.width * ratio, h = logo.height * ratio;
+      ctx.drawImage(logo, (W - w) / 2, 107 + (156 - h) / 2, w, h);
+    }
+    ctx.textAlign = 'center';
+    ctx.font = `bold 52px ${receiptFont}`; ctx.fillStyle = '#f6f9ff';
+    ctx.fillText('MBL SEASON 1', W / 2, 324);
+    ctx.font = `bold 25px ${receiptFont}`; ctx.fillStyle = '#6fdfff';
+    ctx.fillText('OFFICIAL REGISTRATION RECEIPT', W / 2, 368);
+    ctx.fillStyle = '#1eacbd'; ctx.fillRect(155, 411, W - 310, 90);
+    ctx.font = `bold 32px ${receiptFont}`; ctx.fillStyle = '#ffffff';
+    ctx.fillText('REGISTRATION RECEIVED', W / 2, 467);
+    ctx.font = `20px ${receiptFont}`; ctx.fillStyle = '#c8d5ea';
+    ctx.fillText('Awaiting organiser review · Not a confirmed team place', W / 2, 542);
+    ctx.textAlign = 'left';
+    const rows = [
+      ['TEAM NAME', details.team],
+      ['REGISTRATION REFERENCE', details.reference],
+      ['RECEIVED (NZ TIME)', `${displayTime(details.receivedAt)} NZ time`],
+      ['REVIEW STATUS', details.status],
+      ['CAPTAIN EMAIL', details.email.to],
+      ['RECEIPT EMAIL', details.email.label]
+    ];
+    let top = 602;
+    for (const [label, content] of rows) {
+      ctx.fillStyle = '#81b5da'; ctx.font = `bold 19px ${receiptFont}`;
+      ctx.fillText(label, 127, top);
+      ctx.fillStyle = '#ffffff'; ctx.font = `bold 29px ${receiptFont}`;
+      const count = drawWrapped(ctx, content, 127, top + 39, 827, 36, 2);
+      top += count > 1 ? 116 : 95;
+      ctx.fillStyle = 'rgba(134,187,225,.22)'; ctx.fillRect(127, top - 21, 826, 1);
+    }
+    const bottomTop = Math.max(top + 16, 1195);
+    ctx.fillStyle = '#dcecff'; ctx.font = `bold 21px ${receiptFont}`;
+    ctx.fillText('EVENT: 12 DECEMBER 2026 · AUCKLAND', 127, bottomTop);
+    ctx.fillStyle = '#b6c8e0'; ctx.font = `20px ${receiptFont}`;
+    drawWrapped(ctx, 'Payment verification and a place among the 16 teams require separate organiser approval.', 127, bottomTop + 40, 820, 28, 2);
+    ctx.fillStyle = '#6fdfff'; ctx.font = `bold 20px ${receiptFont}`;
+    ctx.fillText('mbl@bagsiclaw.co.nz', 127, H - 123);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Unable to create receipt image. Please try again.');
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url;
+    link.download = `MBL-receipt-${String(details.reference).replace(/[^a-zA-Z0-9_-]/g, '-')}.png`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  $('downloadReceipt')?.addEventListener('click', async () => {
     if (!receipt) return;
-    const lines = ['MBL SEASON 1 — REGISTRATION RECEIPT', '', `Team: ${receipt.team}`, `Reference: ${receipt.reference}`, `Received: ${displayTime(receipt.receivedAt)} (Pacific/Auckland)`, `Review status: ${receipt.status}`, `Captain email: ${receipt.email.to}`, `Receipt email: ${receipt.email.label}`, receipt.email.note, '', 'This receipt confirms that your registration was received.', 'Payment verification and the team place remain subject to organiser review.', '', 'Tournament: 12 December 2026, Auckland', 'Contact: mbl@bagsiclaw.co.nz'];
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], {type: 'text/plain;charset=utf-8'}));
-    const link = el('a'); link.href = url; link.download = `MBL-receipt-${receipt.reference}.txt`;
-    document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const button = $('downloadReceipt');
+    button.disabled = true;
+    try { await downloadReceiptImage(receipt); }
+    catch (error) { alert(error.message || 'Could not download your receipt image.'); }
+    finally { button.disabled = false; }
   });
   function openDB() {
     return new Promise((resolve, reject) => {
