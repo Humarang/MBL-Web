@@ -64,12 +64,56 @@
       if ($('saveOffline')) $('saveOffline').disabled = !offlineReady;
     }
   }
+  // Public payment details are supplied by the tournament organiser.
+  // Team names always enter the DOM as text, never HTML.
+  function updateBankReference() {
+    const team = value('teamName');
+    const label = $('bankTeamReference');
+    if (label) label.textContent = team || '[YOUR TEAM NAME]';
+    const button = document.querySelector?.('[data-bank-copy="bankTeamReference"]');
+    if (button) button.disabled = !team;
+  }
+  async function copyBankDetail(button) {
+    const target = document.getElementById(button.dataset.bankCopy || '');
+    if (!target || button.disabled) return;
+    const content = target.textContent.trim();
+    const status = $('paymentCopyStatus');
+    if (!content || content === '[YOUR TEAM NAME]') {
+      if (status) status.textContent = 'Enter your team name in Step 1 before copying your payment reference.';
+      return;
+    }
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(content);
+      } else {
+        const temporary = document.createElement('textarea');
+        temporary.value = content;
+        temporary.style.position = 'fixed';
+        temporary.style.opacity = '0';
+        document.body.append(temporary);
+        temporary.focus(); temporary.select();
+        const worked = document.execCommand('copy');
+        temporary.remove();
+        if (!worked) throw new Error('Clipboard unavailable');
+      }
+      if (status) status.textContent = `${target.closest('.bank-detail-row')?.querySelector('dt')?.textContent || 'Detail'} copied.`;
+      button.textContent = 'Copied';
+      // The label resets when another copy button is used or the form changes.
+      document.querySelectorAll('[data-bank-copy]').forEach(other => { if (other !== button) other.textContent = 'Copy'; });
+    } catch {
+      if (status) status.textContent = 'Copy is unavailable in this browser. Select and copy the value manually.';
+    }
+  }
+  document.querySelectorAll('[data-bank-copy]').forEach(button => {
+    button.addEventListener('click', () => { void copyBankDetail(button); });
+  });
   function updateFee() {
+    updateBankReference();
     const count = 5 + ['sub1', 'sub2'].filter(name => value(name)).length;
     const total = `NZ$${count * 30}`;
     text('feeTotal', total);
     text('sidebarFee', total);
-    text('feeDetail', `${count} players × NZ$30. Confirm any coach fee and payment instructions with the organiser.`);
+    text('feeDetail', `${count} players × NZ$30. Use the bank details below. Confirm any coach fee with the organiser.`);
     text('playerCount', `${count} players`);
   }
   function renderReview() {
@@ -316,7 +360,7 @@
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
-      img.src = 'assets/mbl-logo.png';
+      img.src = 'assets/crest.png';
     });
   }
   async function downloadReceiptImage(details) {
@@ -326,16 +370,16 @@
     if (!ctx) throw new Error('Your browser cannot generate an image receipt. Try an updated browser.');
     const W = canvas.width, H = canvas.height;
     const gradient = ctx.createLinearGradient(0, 0, W, H);
-    gradient.addColorStop(0, '#081a3b'); gradient.addColorStop(0.5, '#061124'); gradient.addColorStop(1, '#081d3a');
+    gradient.addColorStop(0, '#101725'); gradient.addColorStop(0.5, '#080d15'); gradient.addColorStop(1, '#171d2c');
     ctx.fillStyle = gradient; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#19b9ed'; ctx.fillRect(0, 0, 22, H);
-    ctx.fillStyle = '#eb344d'; ctx.fillRect(W - 22, 0, 22, H);
-    ctx.strokeStyle = 'rgba(88,190,255,.25)'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#426eab'; ctx.fillRect(0, 0, 22, H);
+    ctx.fillStyle = '#ff525e'; ctx.fillRect(W - 22, 0, 22, H);
+    ctx.strokeStyle = 'rgba(117,146,191,.24)'; ctx.lineWidth = 2;
     for (let i = 0; i < 7; i++) {
       ctx.beginPath(); ctx.moveTo(-160 + i * 170, 0); ctx.lineTo(260 + i * 170, H); ctx.stroke();
     }
-    ctx.fillStyle = '#11284b'; ctx.fillRect(65, 70, W - 130, H - 140);
-    ctx.strokeStyle = '#3876b2'; ctx.lineWidth = 3; ctx.strokeRect(65, 70, W - 130, H - 140);
+    ctx.fillStyle = '#131d2b'; ctx.fillRect(65, 70, W - 130, H - 140);
+    ctx.strokeStyle = '#51617a'; ctx.lineWidth = 3; ctx.strokeRect(65, 70, W - 130, H - 140);
     const logo = await loadReceiptLogo();
     if (logo) {
       const ratio = Math.min(200 / logo.width, 156 / logo.height);
@@ -345,9 +389,9 @@
     ctx.textAlign = 'center';
     ctx.font = `bold 52px ${receiptFont}`; ctx.fillStyle = '#f6f9ff';
     ctx.fillText('MBL SEASON 1', W / 2, 324);
-    ctx.font = `bold 25px ${receiptFont}`; ctx.fillStyle = '#6fdfff';
+    ctx.font = `bold 25px ${receiptFont}`; ctx.fillStyle = '#ff8288';
     ctx.fillText('OFFICIAL REGISTRATION RECEIPT', W / 2, 368);
-    ctx.fillStyle = '#1eacbd'; ctx.fillRect(155, 411, W - 310, 90);
+    ctx.fillStyle = '#d83b4f'; ctx.fillRect(155, 411, W - 310, 90);
     ctx.font = `bold 32px ${receiptFont}`; ctx.fillStyle = '#ffffff';
     ctx.fillText('REGISTRATION RECEIVED', W / 2, 467);
     ctx.font = `20px ${receiptFont}`; ctx.fillStyle = '#c8d5ea';
@@ -363,19 +407,19 @@
     ];
     let top = 602;
     for (const [label, content] of rows) {
-      ctx.fillStyle = '#81b5da'; ctx.font = `bold 19px ${receiptFont}`;
+      ctx.fillStyle = '#b6bfce'; ctx.font = `bold 19px ${receiptFont}`;
       ctx.fillText(label, 127, top);
       ctx.fillStyle = '#ffffff'; ctx.font = `bold 29px ${receiptFont}`;
       const count = drawWrapped(ctx, content, 127, top + 39, 827, 36, 2);
       top += count > 1 ? 116 : 95;
-      ctx.fillStyle = 'rgba(134,187,225,.22)'; ctx.fillRect(127, top - 21, 826, 1);
+      ctx.fillStyle = 'rgba(165,177,196,.22)'; ctx.fillRect(127, top - 21, 826, 1);
     }
     const bottomTop = Math.max(top + 16, 1195);
     ctx.fillStyle = '#dcecff'; ctx.font = `bold 21px ${receiptFont}`;
     ctx.fillText('EVENT: 12 DECEMBER 2026 · AUCKLAND', 127, bottomTop);
     ctx.fillStyle = '#b6c8e0'; ctx.font = `20px ${receiptFont}`;
     drawWrapped(ctx, 'Payment verification and a place among the 16 teams require separate organiser approval.', 127, bottomTop + 40, 820, 28, 2);
-    ctx.fillStyle = '#6fdfff'; ctx.font = `bold 20px ${receiptFont}`;
+    ctx.fillStyle = '#ff838a'; ctx.font = `bold 20px ${receiptFont}`;
     ctx.fillText('mbl@bagsiclaw.co.nz', 127, H - 123);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('Unable to create receipt image. Please try again.');

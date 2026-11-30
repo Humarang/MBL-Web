@@ -264,7 +264,7 @@ def application(e,start):
         if method!='GET': raise APIError(405,'Method not allowed.')
         # Explicit root pages and assets only (including admin.js, not admin HTML aliases).
         name=path.lstrip('/') or 'index.html'
-        if name in {'index.html','event.html','format.html','requirements.html','registration.html','gallery.html','sponsors.html','contact.html','privacy.html','style.css','site.js','registration-app.js','gallery.js','contact.js','admin.js','admin.css','sw.js'} or (name.startswith('assets/') and '..' not in name.split('/')):
+        if name in {'index.html','event.html','format.html','requirements.html','registration.html','gallery.html','sponsors.html','contact.html','privacy.html','style.css','style-redesign.css','design-app.js','site.js','registration-app.js','gallery.js','contact.js','admin.js','admin.css','sw.js'} or (name.startswith('assets/') and '..' not in name.split('/')):
             return serve_file(start,name)
         raise APIError(404,'Page not found.')
     except APIError as ex:return reply(start,ex.status,{'error':ex.message})

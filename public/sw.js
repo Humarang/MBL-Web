@@ -1,6 +1,6 @@
 'use strict';
-const CACHE = 'mbl-public-final-google-2';
-const FILES = ['/index.html', '/event.html', '/format.html', '/requirements.html', '/registration.html', '/gallery.html', '/sponsors.html', '/contact.html', '/privacy.html', '/style.css', '/site.js', '/registration-app.js', '/gallery.js', '/contact.js', '/assets/arena.webp', '/assets/mbl-logo.png', '/assets/mbl-promo-landscape.jpg', '/assets/mbl-season-1-poster.jpg', '/assets/sponsor-secure-visa.webp', '/assets/sponsor-ab-express.webp', '/assets/sponsor-automotix.webp', '/assets/sponsor-jinapay-atbp.webp', ...Array.from({length: 5}, (_, i) => `/assets/gallery/gallery-${i + 1}.jpg`)];
+const CACHE = 'mbl-public-payment-20261130-v1';
+const FILES = ['/index.html', '/event.html', '/format.html', '/requirements.html', '/registration.html', '/gallery.html', '/sponsors.html', '/contact.html', '/privacy.html', '/style.css', '/style-redesign.css', '/design-app.js', '/site.js', '/registration-app.js', '/gallery.js', '/contact.js', '/assets/arena.webp', '/assets/crest.png', '/assets/event-poster.png', '/assets/MBL-Season-1.ics', '/assets/mbl-logo.png', '/assets/mbl-promo-landscape.jpg', '/assets/mbl-season-1-poster.jpg', '/assets/sponsor-secure-visa.webp', '/assets/sponsor-ab-express.webp', '/assets/sponsor-automotix.webp', '/assets/sponsor-jinapay-atbp.webp', ...Array.from({length: 5}, (_, i) => `/assets/gallery/gallery-${i + 1}.jpg`)];
 const allowed = new Set(FILES);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
